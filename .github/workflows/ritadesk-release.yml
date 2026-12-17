@@ -1,0 +1,69 @@
+name: RitaDesk desktop release
+
+on:
+  push:
+    tags: ['ritadesk-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          submodules: recursive
+      - name: Package corresponding source
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+          test "$GITHUB_REF_NAME" = "ritadesk-v$version"
+          git diff --exit-code --submodule=short
+          git ls-files --recurse-submodules -z | tar -czf RitaDesk-source.tar.gz \
+            --transform="flags=r;s,^,$GITHUB_REF_NAME/," --null -T -
+          tar -tzf RitaDesk-source.tar.gz "$GITHUB_REF_NAME/libs/hbb_common/src/config.rs"
+          cmp LICENCE flutter/assets/RitaDesk-LICENCE.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: RitaDesk-source
+          path: RitaDesk-source.tar.gz
+
+  desktop:
+    needs: source
+    permissions:
+      contents: write
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      ritadesk-release: true
+      upload-artifact: true
+      upload-tag: ${{ github.ref_name }}
+
+  release:
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: RitaDesk-*
+          path: packages
+          merge-multiple: true
+      - name: Assemble release for customer testing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#ritadesk-v}
+          for arch in x86_64 aarch64; do
+            test -s "packages/RitaDesk-$version-windows-$arch.msi"
+            test -s "packages/RitaDesk-$version-linux-$arch.deb"
+            test -s "packages/RitaDesk-$version-macos-$arch.dmg"
+          done
+          test -s packages/RitaDesk-source.tar.gz
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --draft --title "RitaDesk $version" --notes "RitaPOS · AGPLv3 · Kaynak kodu / Source code: RitaDesk-source.tar.gz"
+          fi
+          test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          gh release upload "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --clobber
