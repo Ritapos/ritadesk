@@ -6,9 +6,10 @@ app_path=$1
 identity=$2
 entitlements=$3
 
-sign_args=(--force --options runtime --sign "$identity")
+sign_args=(--force --sign "$identity")
 if [[ "$identity" != "-" ]]; then
-  sign_args+=(--timestamp)
+  # Library validation needs a Team ID, which ad-hoc signatures do not carry.
+  sign_args+=(--options runtime --timestamp)
 fi
 
 frameworks_path="$app_path/Contents/Frameworks"
