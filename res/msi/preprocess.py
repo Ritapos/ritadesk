@@ -406,6 +406,11 @@ def gen_custom_ARPSYSTEMCOMPONENT(args, _dist_dir):
         print("ARPSYSTEMCOMPONENT is not allowed; native MSI ARP registration must remain visible.")
         return False
 
+    if args.app_name == "RitaDesk":
+        repo = "https://github.com/Ritapos/ritadesk"
+        g_arpsystemcomponent["Contact"]["v"] = repo
+        g_arpsystemcomponent["HelpLink"]["v"] = repo + "/issues"
+        g_arpsystemcomponent["ReadMe"]["v"] = repo
     g_arpsystemcomponent.update(custom_arp)
 
     if not gen_native_arp_properties():
