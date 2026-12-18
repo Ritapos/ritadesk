@@ -9,6 +9,9 @@ on:
       ritadesk-release:
         type: boolean
         default: false
+      local-signing:
+        type: boolean
+        default: false
       upload-tag:
         type: string
         default: "nightly"
@@ -52,7 +55,7 @@ env:
   NDK_VERSION: "r28c"
   #signing keys env variable checks
   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
-  MACOS_P12_BASE64: "${{ secrets.MACOS_P12_BASE64 }}"
+  MACOS_P12_BASE64: "${{ !inputs.local-signing && secrets.MACOS_P12_BASE64 || '' }}"
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   SIGN_BASE_URL: "${{ inputs.ritadesk-release && secrets.RITADESK_SIGN_URL || format('{0}-2', secrets.SIGN_BASE_URL) }}"
 
@@ -355,7 +358,7 @@ jobs:
           path: rustdesk
 
       - name: Sign rustdesk files
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2' && !inputs.local-signing
         shell: bash
         run: |
           pip3 install requests argparse
@@ -452,13 +455,21 @@ jobs:
           path: ./msi-template
 
       - name: Sign rustdesk self-extracted file
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2' && !inputs.local-signing
         shell: bash
         run: |
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
 
+      - name: Stage Windows MSI for local signing
+        if: inputs.ritadesk-release && inputs.local-signing
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: RitaDesk-unsigned-msi-${{ matrix.job.arch }}
+          path: SignOutput/rustdesk-*.msi
+          if-no-files-found: error
+
       - name: Verify RitaDesk Windows signatures
-        if: inputs.ritadesk-release
+        if: inputs.ritadesk-release && !inputs.local-signing
         shell: pwsh
         env:
           SIGNER: ${{ vars.RITADESK_WINDOWS_CERT_SHA1 }}
@@ -473,7 +484,7 @@ jobs:
           Rename-Item $msi.FullName RitaDesk-${{ env.VERSION }}-windows-${{ matrix.job.arch }}.msi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: inputs.ritadesk-release
+        if: inputs.ritadesk-release && !inputs.local-signing
         with:
           name: RitaDesk-windows-${{ matrix.job.arch }}
           path: SignOutput/RitaDesk-*.msi
@@ -790,7 +801,7 @@ jobs:
             }
           - {
               target: aarch64-apple-darwin,
-              os: macos-14,
+              os: macos-15,
               # extra-build-args: "--disable-flutter-texture-render", # disable this for mac, because we see a lot of users reporting flickering both on arm and x64, and we can not confirm if texture rendering has better performance if htere is no vram, https://github.com/rustdesk/rustdesk/issues/6296
               extra-build-args: "--screencapturekit",
               arch: aarch64,
@@ -844,7 +855,13 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          if [ "${{ inputs.local-signing }}" = "true" ]; then
+            libclang="$(dirname "$(xcrun --find clang)")/../lib"
+            test -f "$libclang/libclang.dylib"
+            echo "LIBCLANG_PATH=$libclang" >> "$GITHUB_ENV"
+          else
+            brew install llvm create-dmg
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
@@ -944,8 +961,17 @@ jobs:
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
+      - name: Package macOS app for local signing
+        if: inputs.ritadesk-release && inputs.local-signing
+        run: |
+          app=flutter/build/macos/Build/Products/Release/RitaDesk.app
+          test -x "$app/Contents/MacOS/RitaDesk"
+          mkdir dmg-stage
+          mv "$app" dmg-stage/
+          hdiutil create -volname RitaDesk -srcfolder dmg-stage -format UDZO "rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg"
+
       - name: create unsigned dmg
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' && !inputs.local-signing
         run: |
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
@@ -982,14 +1008,14 @@ jobs:
           rcodesign notary-submit --api-key-path ${{ github.workspace }}/rustdesk.json  --staple rustdesk-${{ env.VERSION }}.dmg
 
       - name: Verify RitaDesk notarization
-        if: inputs.ritadesk-release
+        if: inputs.ritadesk-release && !inputs.local-signing
         run: |
           xcrun stapler validate "rustdesk-${{ env.VERSION }}.dmg"
           spctl --assess --type execute ./flutter/build/macos/Build/Products/Release/RitaDesk.app
           mv "rustdesk-${{ env.VERSION }}.dmg" "RitaDesk-${{ env.VERSION }}-macos-${{ matrix.job.arch }}.dmg"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: inputs.ritadesk-release
+        if: inputs.ritadesk-release && !inputs.local-signing
         with:
           name: RitaDesk-macos-${{ matrix.job.arch }}
           path: RitaDesk-*-macos-*.dmg

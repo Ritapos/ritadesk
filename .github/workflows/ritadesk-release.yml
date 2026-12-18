@@ -1,6 +1,7 @@
 name: RitaDesk desktop release
 
 on:
+  workflow_dispatch:
   push:
     tags: ['ritadesk-v*']
 
@@ -17,11 +18,16 @@ jobs:
       - name: Package corresponding source
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
-          test "$GITHUB_REF_NAME" = "ritadesk-v$version"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            prefix="RitaDesk-$version-$GITHUB_SHA"
+          else
+            test "$GITHUB_REF_NAME" = "ritadesk-v$version"
+            prefix="$GITHUB_REF_NAME"
+          fi
           git diff --exit-code --submodule=short
           git ls-files --recurse-submodules -z | tar -czf RitaDesk-source.tar.gz \
-            --transform="flags=r;s,^,$GITHUB_REF_NAME/," --null -T -
-          tar -tzf RitaDesk-source.tar.gz "$GITHUB_REF_NAME/libs/hbb_common/src/config.rs"
+            --transform="flags=r;s,^,$prefix/," --null -T -
+          tar -tzf RitaDesk-source.tar.gz "$prefix/libs/hbb_common/src/config.rs"
           cmp LICENCE flutter/assets/RitaDesk-LICENCE.txt
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -36,10 +42,12 @@ jobs:
     secrets: inherit
     with:
       ritadesk-release: true
+      local-signing: ${{ github.event_name == 'workflow_dispatch' }}
       upload-artifact: true
       upload-tag: ${{ github.ref_name }}
 
   release:
+    if: github.event_name == 'push'
     needs: desktop
     runs-on: ubuntu-latest
     permissions:
