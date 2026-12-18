@@ -71,11 +71,11 @@ def find_remote_swatch(color):
     rgb = np.array(list(bytes.fromhex(color)))
     mask = np.max(np.abs(data-rgb), axis=2) <= 8
     # Identify a rectangle interior, independent of DPI, position or scale of the viewer.
-    sampled = mask[::8,::8]
-    for y in range(3, sampled.shape[0]-3):
-        for x in range(6, sampled.shape[1]-6):
-            if sampled[y-3:y+3,x-6:x+6].all():
-                return x*8, y*8, Image.fromarray(data.astype(np.uint8))
+    sampled = mask[::4,::4]
+    for y in range(2, sampled.shape[0]-2):
+        for x in range(3, sampled.shape[1]-3):
+            if sampled[y-2:y+3,x-3:x+4].all():
+                return x*4, y*4, Image.fromarray(data.astype(np.uint8))
     return None
 
 def run_test():
