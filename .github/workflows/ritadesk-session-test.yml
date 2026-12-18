@@ -56,7 +56,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash "$TEST_DIR/exchange.sh" open
       - name: Verify attended remote screen and input
-        run: /usr/bin/python3 "$TEST_DIR/session.py" test
+        run: |
+          mkdir -p "$RUNNER_TEMP/frames"
+          (
+            for i in 1 2 3; do
+              sleep 15
+              docker exec -u rd -e DISPLAY=:0 rd-qa import -window root -resize 960x720 png:- > "$RUNNER_TEMP/frames/$i.png"
+            done
+          ) &
+          /usr/bin/python3 "$TEST_DIR/session.py" test
+      - name: Collect isolated desktop diagnostics
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/frames"
+          docker exec rd-qa sh -c 'for f in $(find /home/rd/.local/share/logs -name "*CURRENT.log"); do echo "$f"; tail -75 "$f"; done' > "$RUNNER_TEMP/frames/events.log" || true
+          tar -cz -C "$RUNNER_TEMP" frames | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out "$RUNNER_TEMP/diagnostics.cms" "$TEST_DIR/diagnostic.pem"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: diagnostics-${{ matrix.role }}
+          path: ${{ runner.temp }}/diagnostics.cms
+          retention-days: 1
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: matrix.role == 'controller' && success()
         with:
