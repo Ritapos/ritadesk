@@ -1450,10 +1450,18 @@ impl<T: InvokeUiSession> Remote<T> {
                                 return false;
                             }
                         }
+                        #[cfg(target_os = "macos")]
+                        let windows_default_changed =
+                            (self.handler.lc.read().unwrap().info.platform == "Windows")
+                                != (peer_platform == "Windows");
                         self.handler.handle_peer_info(pi);
                         #[cfg(all(target_os = "windows", not(feature = "flutter")))]
                         self.check_clipboard_file_context();
                         if self.handler.is_default() {
+                            #[cfg(target_os = "macos")]
+                            if windows_default_changed {
+                                self.handler.update_supported_decodings();
+                            }
                             #[cfg(feature = "flutter")]
                             #[cfg(not(target_os = "ios"))]
                             let rx = Client::try_start_clipboard(None);

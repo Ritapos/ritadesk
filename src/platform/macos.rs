@@ -2116,3 +2116,21 @@ fn get_bundle_id() -> Option<String> {
         Some(bundle_id_str)
     }
 }
+
+pub(crate) fn desktop_decoder_preference(
+    mut decoding: base::message_proto::SupportedDecoding,
+    conn_type: hbb_common::rendezvous_proto::ConnType,
+    peer_platform: &str,
+) -> base::message_proto::SupportedDecoding {
+    use base::message_proto::supported_decoding::PreferCodec;
+    use hbb_common::rendezvous_proto::ConnType;
+
+    if conn_type == ConnType::DEFAULT_CONN
+        && peer_platform == "Windows"
+        && decoding.prefer == PreferCodec::Auto.into()
+        && decoding.ability_vp9 > 0
+    {
+        decoding.prefer = PreferCodec::VP9.into();
+    }
+    decoding
+}
