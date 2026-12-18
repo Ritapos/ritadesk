@@ -1,0 +1,68 @@
+name: RitaDesk attended session on two test VMs
+on:
+  push:
+    branches: [codex/ritadesk-patina-qa-57c26b6]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  session:
+    if: github.repository == 'Ritapos/ritadesk'
+    name: ${{ matrix.role }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [target, controller]
+    env:
+      ROLE: ${{ matrix.role }}
+      TEST_DIR: .github/ritadesk-session-test
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ritadesk-session-test
+      - name: Load the exact release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/Ritapos/ritadesk/actions/runs/50306350994 --jq .head_sha)" = 57c26b6b081e8120d642b597542e5faa56e4b960
+          gh run download 50306350994 --repo Ritapos/ritadesk --name RitaDesk-linux-x86_64 --dir "$RUNNER_TEMP/package"
+          mv "$RUNNER_TEMP"/package/*.deb "$RUNNER_TEMP/ritadesk.deb"
+          echo "8b63073a582b65a4d6a25782b77b35c647ff86a7234ab4e36e5f3ac7ad227f63  $RUNNER_TEMP/ritadesk.deb" > "$RUNNER_TEMP/qa-package.sha256"
+      - name: Start disposable desktop
+        run: |
+          sudo apt-get -qq update && sudo apt-get -yq install python3-numpy python3-pil
+          bash "$TEST_DIR/prepare.sh" "$ROLE"
+          /usr/bin/python3 "$TEST_DIR/session.py" metadata
+          bash "$TEST_DIR/exchange.sh" key
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pub-${{ matrix.role }}
+          path: ${{ runner.temp }}/session-state/public.pem
+          retention-days: 1
+      - name: Address the other test VM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$TEST_DIR/exchange.sh" seal
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: sealed-${{ matrix.role }}
+          path: ${{ runner.temp }}/session-state/device.sealed
+          retention-days: 1
+      - name: Read test peer details
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$TEST_DIR/exchange.sh" open
+      - name: Verify attended remote screen and input
+        run: /usr/bin/python3 "$TEST_DIR/session.py" test
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: matrix.role == 'controller' && success()
+        with:
+          name: RitaDesk-1.5.1-session-evidence
+          path: ${{ runner.temp }}/session-state/verified.png
+          retention-days: 7
+      - name: Close the test device
+        if: always()
+        run: docker rm -f rd-qa >/dev/null 2>&1 || true
