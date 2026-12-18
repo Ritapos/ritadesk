@@ -4,7 +4,7 @@ RitaDesk is the RitaPOS desktop support client for Windows, Linux and macOS, bas
 
 Türkçe ve İngilizce uygulama içinden seçilebilir. Müşteri standart kurulumda bağlantıyı ekrandan onaylar. Yetkilendirilmiş bir cihazda yerel yönetici, Güvenlik bölümünde cihaza özel kalıcı parola belirleyip yalnızca kalıcı parola ile bağlantıyı açabilir. Yetkiyi kaldırırken tıklayarak onaya dönün, parolayı silin ve açık oturumları kapatın.
 
-Both support endpoints use secure WebSockets on `desk.ritapos.com:443`. The origin routes `/ws/id` to hbbs on 21118 and `/ws/relay` to hbbr on 21119. This mode uses the relay for sessions.
+Download RitaDesk at https://desk.ritapos.com. Desktop clients register with the OSS server at `connect.ritapos.com:21116` using the native protocol and use `connect.ritapos.com:21117` for relay.
 
 [Desktop releases and matching source archives](https://github.com/Ritapos/ritadesk/releases) include the pinned hbb_common fork. Clone with `git clone --recurse-submodules https://github.com/Ritapos/ritadesk.git`. For a release, tag the matching Cargo version as `ritadesk-v<VERSION>`. The desktop workflow prepares a draft with Windows MSI, Debian packages, notarized macOS DMGs and the complete source. Configure the RitaPOS signing service (`RITADESK_SIGN_URL`, `SIGN_SECRET_KEY`), the Windows signer thumbprint variable (`RITADESK_WINDOWS_CERT_SHA1`) and the macOS signing and notarization secrets used in the build workflow. Publish the draft after testing installation, consent, revocation and relay sessions on the supported platforms.
 
