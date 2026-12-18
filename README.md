@@ -4,7 +4,7 @@ RitaDesk is the RitaPOS desktop support client for Windows, Linux and macOS, bas
 
 Türkçe ve İngilizce uygulama içinden seçilebilir. Müşteri standart kurulumda bağlantıyı ekrandan onaylar. Yetkilendirilmiş bir cihazda yerel yönetici, Güvenlik bölümünde cihaza özel kalıcı parola belirleyip yalnızca kalıcı parola ile bağlantıyı açabilir. Yetkiyi kaldırırken tıklayarak onaya dönün, parolayı silin ve açık oturumları kapatın.
 
-Download RitaDesk at https://desk.ritapos.com. The reserved client hostname is `desk-p2p.ritapos.com`. The stock OSS server requires native TCP/UDP connectivity for the desktop client. A deployment behind the standard Cloudflare web proxy requires a compatible transport before it can accept support sessions.
+Download RitaDesk at https://desk.ritapos.com. Desktop clients use encrypted WebSockets on the same hostname for device registration and relayed support sessions with [Patina v0.1.4](https://github.com/gleruzh/patina/tree/v0.1.4).
 
 [Desktop releases and matching source archives](https://github.com/Ritapos/ritadesk/releases) include the pinned hbb_common fork. Clone with `git clone --recurse-submodules https://github.com/Ritapos/ritadesk.git`. For a release, tag the matching Cargo version as `ritadesk-v<VERSION>`. The desktop workflow prepares a draft with Windows MSI, Debian packages, notarized macOS DMGs and the complete source. Configure the RitaPOS signing service (`RITADESK_SIGN_URL`, `SIGN_SECRET_KEY`), the Windows signer thumbprint variable (`RITADESK_WINDOWS_CERT_SHA1`) and the macOS signing and notarization secrets used in the build workflow. Publish the draft after testing installation, consent, revocation and relay sessions on the supported platforms.
 
